@@ -16,10 +16,15 @@ AI-powered virtual outfit try-on platform focused on **South Asian skin tones** 
           │                        │
 ┌─────────▼────────────────────────▼───────────────┐
 │              PRESENTATION LAYER                   │
-│  ┌──────────────────────────────────────┐        │
-│  │         React.js Frontend            │        │
-│  │  Avatar Canvas | Catalog | AI Panel  │        │
-│  └──────────────────┬───────────────────┘        │
+│  ┌──────────────────────────────────────────┐    │
+│  │   React + TypeScript + Framer Motion     │    │
+│  │                                          │    │
+│  │  Landing → HowItWorks → TryOn Studio     │    │
+│  │  → AIColor → Testimonials → Footer       │    │
+│  │                                          │    │
+│  │  UI: glass-card, gradient-heading,       │    │
+│  │  Magnet hover, Marquee, FadeIn           │    │
+│  └──────────────────┬───────────────────────┘    │
 └─────────────────────┼────────────────────────────┘
                       │
 ┌─────────────────────▼────────────────────────────┐
@@ -29,8 +34,8 @@ AI-powered virtual outfit try-on platform focused on **South Asian skin tones** 
 │  │ Engine   │  │ Manager  │  │ Color+Rate │     │
 │  └──────────┘  └──────────┘  └────────────┘     │
 │  ┌──────────┐  ┌──────────┐  ┌────────────┐     │
-│  │ Auth     │  │ Outfit   │  │ Try-On     │     │
-│  │ Service  │  │ Saver    │  │ IDM-VTON   │     │
+│  │ Auth     │  │ Outfit   │  │ Recolor    │     │
+│  │ Service  │  │ Saver    │  │ System     │     │
 │  └──────────┘  └──────────┘  └────────────┘     │
 └──────────────────────────────────────────────────┘
                       │
@@ -46,13 +51,14 @@ AI-powered virtual outfit try-on platform focused on **South Asian skin tones** 
 ### Avatar Layer System
 
 ```
-Layer 1: Base Avatar (skin tone)
-Layer 2: Top (shirt/kameez/t-shirt)
-Layer 3: Bottom (pant/shalwar/jeans)
-Layer 4: Shoes (formal/casual/khussa)
-Layer 5: Accessories (belt/watch/dupatta)
+Layer 1: Base Avatar (skin tone)  — assets/shapes/body/base/
+Layer 2: Top                      — assets/shapes/{gender}/top/
+Layer 3: Bottom                   — assets/shapes/{gender}/bottom/
+Layer 4: Shoes                    — assets/shapes/{gender}/shoes/
+Layer 5: Accessories              — assets/shapes/{gender}/accessory/
 
-All layers → SVG Composition → Combined Image
+All layers → Canvas Composition → Combined Image
+Each shape is a grayscale SVG/PNG → dynamically recolored via Pillow
 ```
 
 ---
@@ -63,11 +69,13 @@ All layers → SVG Composition → Combined Image
 
 | Technology | Purpose |
 |-----------|---------|
-| React 18 | Web application framework |
+| React 18 + TypeScript | Web application framework |
 | Vite 5 | Build tool |
-| Tailwind CSS 3 | Styling (navy/gold/cream theme) |
-| SVG | Avatar layer composition |
-| Axios | API calls |
+| Tailwind CSS 3 | Styling (dark theme #0F0F0F + gold #C9A96E) |
+| Framer Motion 12 | Scroll animations, micro-interactions |
+| Lucide React | Icon library |
+| HTML5 Canvas | Avatar layer composition |
+| Google Fonts | Playfair Display + DM Sans |
 
 ### Backend
 
@@ -77,6 +85,7 @@ All layers → SVG Composition → Combined Image
 | FastAPI | REST API framework |
 | SQLAlchemy 2.0 | ORM |
 | Pydantic v2 | Data validation |
+| Pillow | Image recoloring (grayscale PNG → any hex) |
 | Uvicorn | ASGI server |
 | uv | Python package manager |
 
@@ -154,7 +163,6 @@ docker compose exec backend uv run python seed.py
 StyleSync/
 ├── backend/
 │   ├── app/
-│   │   ├── __init__.py
 │   │   ├── main.py                 # FastAPI app entry point
 │   │   ├── config.py               # Settings / env vars
 │   │   ├── database.py             # SQLAlchemy engine + session
@@ -171,9 +179,12 @@ StyleSync/
 │   │   │   ├── catalog.py          # GET /catalog, /catalog/men, /women
 │   │   │   ├── ai.py               # POST /ai/rate-outfit, /suggest-outfit
 │   │   │   ├── outfits.py          # CRUD /outfits + friend sharing
+│   │   │   ├── render.py           # GET /render/garment (recolored PNG/SVG)
 │   │   │   └── user.py             # GET/PUT /user/profile
 │   │   └── services/
 │   │       ├── ai_engine.py        # Gemini API ratings + fallback
+│   │       ├── recolor.py          # PIL recolor_garment(image, hex)
+│   │       ├── svg_recolor.py      # SVG fill replacement
 │   │       └── auth_service.py     # JWT + bcrypt
 │   ├── seed.py                     # Database seeder (60+ catalog items)
 │   ├── pyproject.toml              # uv project config
@@ -182,28 +193,134 @@ StyleSync/
 │   └── Dockerfile
 ├── frontend/
 │   ├── src/
-│   │   ├── main.jsx                # React entry
-│   │   ├── App.jsx                 # 3-panel layout (Catalog | Avatar | AI)
-│   │   ├── index.css               # Tailwind + global styles
+│   │   ├── main.tsx                # React entry
+│   │   ├── App.tsx                 # App shell (6 sections)
+│   │   ├── index.css               # Tailwind + glass-card/gradient classes
 │   │   ├── components/
-│   │   │   ├── AvatarSetup.jsx     # 4-step onboarding wizard
-│   │   │   ├── AvatarCanvas.jsx    # SVG avatar with 5 clothing layers
-│   │   │   ├── CatalogPanel.jsx    # Filterable clothing catalog
-│   │   │   └── AIPanel.jsx         # Rating, palette, save outfit
-│   │   └── services/
-│   │       └── api.js              # Axios client with auth interceptor
+│   │   │   ├── sections/
+│   │   │   │   ├── LandingSection.tsx     # Hero, navbar, preview card, stats
+│   │   │   │   ├── HowItWorksSection.tsx  # 3-step process
+│   │   │   │   ├── TryOnSection.tsx       # 3-panel interactive studio
+│   │   │   │   ├── AIColorSection.tsx     # Intelligence showcase
+│   │   │   │   ├── TestimonialsSection.tsx # Marquee scroll
+│   │   │   │   └── FooterSection.tsx
+│   │   │   └── ui/
+│   │   │       ├── TryButton.tsx          # Gold gradient CTA pill
+│   │   │       ├── GhostButton.tsx        # Outline pill
+│   │   │       ├── FadeIn.tsx             # Scroll-triggered animation
+│   │   │       ├── Magnet.tsx             # Mouse-follow hover
+│   │   │       ├── SkinToneButton.tsx     # Circular tone selector
+│   │   │       ├── ClothingTile.tsx       # Catalog item with swatch
+│   │   │       ├── RatingBar.tsx          # Animated score bar
+│   │   │       └── AnimatedCounter.tsx    # Number count-up
+│   │   └── vite-env.d.ts
 │   ├── index.html
 │   ├── package.json
-│   ├── vite.config.js              # Dev proxy to :8000
-│   ├── tailwind.config.js          # Navy/gold/cream theme
+│   ├── vite.config.ts              # Dev proxy to :8000 + /assets
+│   ├── tsconfig.json
+│   ├── tailwind.config.js          # Dark theme + gold palette
 │   └── Dockerfile
 ├── assets/
-│   ├── avatars/                    # Base avatar PNGs (24 variants)
-│   └── clothes/                    # Clothing PNGs (60+ items)
+│   └── shapes/
+│       ├── body/base/              # male_base.svg, female_base.svg
+│       ├── men/top/                # formal_shirt, t_shirt, kurta, sherwani...
+│       ├── men/bottom/             # formal_pant, jeans, shalwar
+│       ├── men/shoes/              # oxford_shoes, sneakers, khussa
+│       ├── men/accessory/          # belt, watch
+│       ├── women/top/              # kameez, kurti, top, blouse
+│       ├── women/bottom/           # shalwar, trouser, jeans
+│       ├── women/shoes/            # heels, flats, khussa
+│       └── women/accessory/        # dupatta, earrings, bag, bangles
 ├── docker-compose.yml              # PostgreSQL + Redis + Backend + Frontend
 ├── .gitignore
 └── README.md
 ```
+
+---
+
+## UI Theme
+
+| Token | Value | Usage |
+|-------|-------|-------|
+| `--bg-primary` | `#0F0F0F` | Page background |
+| `--bg-secondary` | `#161616` | Section backgrounds |
+| `--gold-primary` | `#C9A96E` | Accents, headings |
+| `--gold-light` | `#F5E6C8` | Gradient highlights |
+| `--text-primary` | `#F0EDE8` | Body text |
+| `--text-secondary` | `#8A8580` | Muted text |
+
+### CSS Classes
+
+- `.gradient-heading` — gold gradient text (Playfair Display)
+- `.glass-card` — frosted glass card with gold border
+- `.skin-glow` — soft gold box-shadow glow
+
+### Google Fonts
+
+- **Playfair Display** (400, 700, 900) — display headings
+- **DM Sans** (300, 400, 500) — body text
+
+---
+
+## Frontend Sections
+
+| Section | Description |
+|---------|-------------|
+| **Landing** | Full-screen hero with navbar, Magnet hover avatar card, 3 stats counters |
+| **How It Works** | 3-step process cards with staggered FadeIn |
+| **Try-On Studio** | 3-column layout: catalog panel, avatar canvas with skin/body controls, AI panel |
+| **AI Color** | Skin tone showcase, color compatibility table, feature cards |
+| **Testimonials** | Dual marquee rows with auto-scroll (pause on hover) |
+| **Footer** | Logo, tagline, CTA, tagline, social links |
+
+### Interactive Components
+
+| Component | Behaviour |
+|-----------|-----------|
+| **Magnet** | Mouse-following transform on avatar (translate3d, strength 4) |
+| **FadeIn** | Scroll-triggered opacity + translate with staggered delays |
+| **RatingBar** | Animated fill from 0 → score on viewport entry |
+| **Marquee** | Continuous horizontal scroll, pauses on hover |
+
+---
+
+## Recoloring System
+
+### Python (Pillow)
+
+```python
+from app.services.recolor import recolor_garment
+
+# Grayscale PNG → any hex color, preserves alpha + luminance
+png_bytes = recolor_garment('assets/shapes/men/top/formal_shirt.svg', '#FF0000')
+```
+
+### SVG fill replacement
+
+```python
+from app.services.svg_recolor import recolor_svg
+
+svg_content = recolor_svg('assets/shapes/men/top/kurta.svg', '#1B2A4A')
+# Replaces fill="#CCCCCC" → fill="#1B2A4A" (skips "none", "currentColor")
+```
+
+### API endpoints
+
+```
+GET /render/garment/{gender}/{category}/{type}?color=%23HEX  → recolored PNG/SVG
+GET /render/body/{gender}?color=%23HEX                        → body with skin tone
+GET /render/shape-info                                         → list all shape assets
+GET /assets/shapes/{gender}/{category}/{type}.svg              → raw SVG file
+```
+
+### Shape assets
+
+30 hand-crafted SVG fashion silhouettes in paper-doll style:
+- **Men:** formal_shirt, t_shirt, kurta, shalwar_kameez, sherwani, formal_pant, jeans, shalwar, oxford_shoes, sneakers, khussa, belt, watch
+- **Women:** kameez, kurti, top, blouse, shalwar, trouser, jeans, heels, flats, khussa, dupatta, earrings, bag, bangles
+- **Body:** male_base, female_base (Bitmoji-style, no facial features)
+
+Drop grayscale PNGs alongside the SVGs and the system uses them automatically.
 
 ---
 
@@ -243,6 +360,14 @@ POST /ai/suggest-outfit      → Complete outfit from one item
 POST /ai/color-palette       → Best colors for skin tone
 ```
 
+### Render (Recolored Assets)
+
+```
+GET  /render/garment/{gender}/{category}/{type}?color=%23HEX
+GET  /render/body/{gender}?color=%23HEX
+GET  /render/shape-info
+```
+
 ### Outfits
 
 ```
@@ -265,44 +390,7 @@ GET    /share/{token}/opinions → All opinions
 
 ## Database Schema
 
-8 tables: `users`, `categories`, `clothes`, `color_palettes`, `outfits`, `opinions` — matching the SRS specification exactly. See `backend/app/models/` for the full schema.
-
----
-
-## Key Features (Phase 1 — MVP)
-
-### Avatar Engine
-
-- 24 base avatars (4 skin tones × 3 body types × 2 genders)
-- SVG-based real-time layer composition
-- 5 layers: skin → top → bottom → shoes → accessories
-
-### Clothing Catalog
-
-- 60+ catalog items seeded with color variants
-- Men: Formal shirts, T-shirts, Kurta, Shalwar Kameez, Sherwani, pants, jeans, shoes, Khussa, belts, watches
-- Women: Kameez, Kurti, tops, blouses, Shalwar, trousers, jeans, heels, flats, Khussa, earrings, bags, Dupatta
-- Filterable by style (formal/casual/traditional) and category
-- Color swatch display
-
-### AI Color Engine
-
-- Gemini API integration for outfit rating (0-10)
-- 4-aspect breakdown: color harmony, skin compatibility, coordination, style consistency
-- Complete outfit suggestions from a single item
-- Skin tone + undertone based color palettes
-- Built-in fallback ratings when API key is not configured
-
-### Onboarding Wizard
-
-- 4-step setup: Gender → Skin Tone → Undertone → Body Type
-- Persisted to localStorage
-- Changeable anytime from the header
-
-### Data
-
-- `seed.py` populates 23 categories, 8 color palettes, 60+ clothing items
-- PostgreSQL schema matches the SRS specification
+8 tables: `users`, `categories`, `clothes`, `color_palettes`, `outfits`, `opinions`. See `backend/app/models/`.
 
 ---
 
@@ -310,24 +398,36 @@ GET    /share/{token}/opinions → All opinions
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `DATABASE_URL` | `postgresql://postgres:postgres@localhost:5432/stylesync` | PostgreSQL connection |
+| `DATABASE_URL` | `postgresql://<username>:<password>@localhost:5432/stylesync` | PostgreSQL connection |
 | `REDIS_URL` | `redis://localhost:6379/0` | Redis connection |
 | `SECRET_KEY` | *(dev key)* | JWT signing key |
 | `GEMINI_API_KEY` | *(empty)* | Google Gemini API key for AI ratings |
-| `CORS_ORIGINS` | `["http://localhost:5173"]` | Allowed origins |
+| `CORS_ORIGINS` | `["http://localhost:5173", "http://localhost:3000"]` | Allowed origins |
 
 ---
 
-## Packages
+## Key Features
 
-| File | Description |
-|------|-------------|
-| `StyleSync_SPECKIT.md` | Full SRS document (requirements, architecture, DB schema, UI spec) |
-| `backend/pyproject.toml` | Python project config (uv native) |
-| `backend/requirements.txt` | Python dependencies |
-| `frontend/package.json` | Node.js dependencies |
-| `docker-compose.yml` | Full-stack orchestration |
-| `.gitignore` | Ignored files |
+### Avatar Engine
+- 30 SVG shape assets, dynamically recolored via Pillow/CSS
+- 5-layer Canvas composition (body → bottom → top → shoes → accessories)
+- 4 skin tones × 3 body types × 2 genders
+
+### Clothing Catalog
+- 60+ seeded catalog items with color variants and hex codes
+- Men/Women sections with formal, casual, traditional styles
+- Filterable by style and category
+
+### AI Color Engine
+- Gemini API ratings with 4-aspect breakdown
+- Skin tone + undertone color palette recommendations
+- Complete outfit suggestions from a single item
+- Built-in fallback when API key is not configured
+
+### Recoloring System
+- `recolor_garment(image_path, hex)` — PIL-based PNG recoloring
+- `recolor_svg(svg_path, hex)` — SVG fill attribute replacement
+- On-the-fly render API endpoint for dynamic asset serving
 
 ---
 
@@ -335,6 +435,6 @@ GET    /share/{token}/opinions → All opinions
 
 | Phase | Status | Deliverables |
 |-------|--------|--------------|
-| **Phase 1: MVP** | ✅ **Built** | Core try-on, catalog, AI rating, save outfits |
+| **Phase 1: MVP** | ✅ **Built** | Backend API, shape assets, recoloring system, frontend UI |
 | **Phase 2: Advanced** | 🔄 Next | Real photo try-on (IDM-VTON), friend sharing UI, occasion suggester, shopping links |
-| **Phase 3: Polish** | ⏳ Later | Mobile optimization, deploy to Railway/Vercel |
+| **Phase 3: Polish** | ⏳ Later | API integration, mobile panels, deploy to Railway/Vercel |
